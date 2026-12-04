@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "game.h"
+#include "zh.h"
 #include "hr.h"
 #include "fixes.h"
 #include "seat.h"
@@ -306,7 +307,7 @@ void sammy_prize_text(u32 buf, u32 prize) {
     if (!prize) return;
     money_dots(amt, prize);
     size_t len = strlen(s);
-    snprintf(s + len, 0x3E8 - len, g_language == 0 ? "~Dazu erhalten Sie ein Preisgeld von %s!" : "~It comes with prize money of %s!", amt);
+    snprintf(s + len, 0x3E8 - len, g_lang_zh ? "~並獲得額外獎金 %s！" : (g_language == 0 ? "~Dazu erhalten Sie ein Preisgeld von %s!" : "~It comes with prize money of %s!"), amt);
 }
 
 /* The system arrow (fixes.h; runtime/host.c shows and hides the system

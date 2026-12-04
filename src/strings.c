@@ -7,6 +7,7 @@
  * and to the difftest tables -- keep it when editing.
  */
 #include "game.h"
+#include "zh.h"
 #include "hrs.h"
 #include "hr.h"
 
@@ -418,6 +419,15 @@ u16 text_fit_chars(u32 a0, u16 a2) {
     l_2 = 0;
     while (!(((i16)(((i16)(((i16)(((i16)l_4) >> 1)) >> 1)) >> 1)) >= ((i16)a2) || FP8(a0, l_2) == 0 || FP8(a0, l_2) == 0)) {
         LOOP_TICK(39);
+        if (g_lang_zh && FP8(a0, l_2) >= 0x80) {
+            u32 cp = 0;
+            int ulen = zh_utf8_next_far(a0, l_2, &cp);
+            int w = zh_has_glyph(cp) ? 6 : 4;
+            if (l_2 > 0 && ((int)(i16)l_4 + w) > (int)(i16)a2 * 8) break;
+            l_4 = (u16)(l_4 + w);
+            l_2 = (u16)(l_2 + ulen);
+            continue;
+        }
         if (FP8(a0, l_2) != 0x20) {
             if ((g_glyph_width(FP8(a0, l_2))) != 0) {
                 l_4 = l_4 + (g_glyph_width(FP8(a0, l_2)));
@@ -444,6 +454,13 @@ u16 text_width_px(u32 a0) {
     l_2 = 0;
     while (FP8(a0, l_4) != 0) {
         LOOP_TICK(29);
+        if (g_lang_zh && FP8(a0, l_4) >= 0x80) {
+            u32 cp = 0;
+            int ulen = zh_utf8_next_far(a0, l_4, &cp);
+            l_2 = (u16)(l_2 + (zh_has_glyph(cp) ? 6 : 4));
+            l_4 = (u16)(l_4 + ulen);
+            continue;
+        }
         if (FP8(a0, l_4) != 0x20) {
             if ((g_glyph_width(FP8(a0, l_4))) != 0) {
                 l_2 = l_2 + (g_glyph_width(FP8(a0, l_4)));

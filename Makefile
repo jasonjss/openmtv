@@ -123,7 +123,11 @@ build/hr_data.c: $(HR_DATA_SRC) | build/obj
 	python3 tools/hrdata.py $@
 build/obj/hr_data.o: build/hr_data.c src/hr_data.h | build/obj
 	$(CC) $(CFLAGS) $(XFLAGS) -Isrc -c $< -o $@
-build/mtv-dec: $(RT_OBJ) $(GEN_OBJ) $(SRC_OBJ) build/obj/clock_entries.o build/obj/exe_image.o build/obj/hr_data.o | $(OPL3_LIB)
+build/zh_font.c: tools/zhfont.py $(wildcard runtime/zh_texts.txt) | build/obj
+	python3 tools/zhfont.py $@ $(wildcard runtime/zh_texts.txt)
+build/obj/zh_font.o: build/zh_font.c | build/obj
+	$(CC) $(CFLAGS) $(XFLAGS) -c $< -o $@
+build/mtv-dec: $(RT_OBJ) $(GEN_OBJ) $(SRC_OBJ) build/obj/clock_entries.o build/obj/exe_image.o build/obj/hr_data.o build/obj/zh_font.o | $(OPL3_LIB)
 	$(CC) -o $@ $^ $(LDLIBS)
 
 # the inventory for the multiplayer plan (tools/dgtrace.c, tools/mpinventory.py):
@@ -206,7 +210,9 @@ build/win/obj/exe_image.o: build/exe_image.c runtime/*.h | build/win/obj
 # tools/winweak.py defines each such one as its fallback (ELF's rule)
 build/win/obj/hr_data.o: build/hr_data.c src/hr_data.h | build/win/obj
 	$(WIN_CC) $(WIN_CFLAGS) $(XFLAGS) -Isrc -c $< -o $@
-WIN_OBJ = $(WIN_RT_OBJ) $(WIN_GEN_OBJ) $(WIN_SRC_OBJ) build/win/obj/clock_entries.o build/win/obj/exe_image.o build/win/obj/hr_data.o
+build/win/obj/zh_font.o: build/zh_font.c | build/win/obj
+	$(WIN_CC) $(WIN_CFLAGS) $(XFLAGS) -c $< -o $@
+WIN_OBJ = $(WIN_RT_OBJ) $(WIN_GEN_OBJ) $(WIN_SRC_OBJ) build/win/obj/clock_entries.o build/win/obj/exe_image.o build/win/obj/hr_data.o build/win/obj/zh_font.o
 build/win/weak.rsp: tools/winweak.py $(WIN_OBJ)
 	python3 tools/winweak.py $(WIN_NM) $(WIN_OBJ) > $@
 build/mtv-dec.exe: $(WIN_OBJ) build/win/weak.rsp | $(WIN_OPL3)

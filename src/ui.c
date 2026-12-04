@@ -7,6 +7,7 @@
  * and to the difftest tables -- keep it when editing.
  */
 #include "game.h"
+#include "zh.h"
 #include "seat.h"
 #include "fixes.h"
 
@@ -130,6 +131,22 @@ void text_draw_2(u16 a0, u16 a1, u32 a2, u32 a4, u16 a6) {
     while ((FP8(a2, FR16(fr_, 20, 0x10))) != 0) {
         LOOP_TICK(82);
         si = FP8(a2, FR16(fr_, 20, 0x10));
+        if (g_lang_zh && si >= 0x80) {
+            u32 cp = 0;
+            int ulen = zh_utf8_next_far(a2, FR16(fr_, 20, 0x10), &cp);
+            int cur_x = (int)(i16)FR16(fr_, 20, 0x12) * 8 + (int)(i16)di;
+            if (zh_has_glyph(cp)) {
+                u8 fg = zh_detect_font_color();
+                zh_draw_glyph(cp, a4, cur_x, (int)(i16)a1, fg);
+                cur_x += 6;
+            } else {
+                cur_x += 4;
+            }
+            FR16(fr_, 20, 0x12) = (u16)(cur_x >> 3);
+            di = (u16)(cur_x & 7);
+            FR16(fr_, 20, 0x10) = (u16)(FR16(fr_, 20, 0x10) + ulen);
+            continue;
+        }
         if ((FP8(a2, FR16(fr_, 20, 0x10))) != 0x20) {
             if (g_font_map(si) == 0) {
                 si = 0x2E;

@@ -7,6 +7,7 @@
  * and to the difftest tables -- keep it when editing.
  */
 #include "game.h"
+#include "zh.h"
 #include "seat.h"
 #include "mpsave.h"
 #include "fixes.h"
@@ -47,6 +48,7 @@ u16 game_main(u16 argc, u32 argv) {
         if (c == 'd' || (T += 4, c == 'D')) { g_language = 0; T += 1; }
         T += 4;
         if (c == 'e' || (T += 4, c == 'E')) { g_language = 1; T += 1; }
+        if (c == 'z' || c == 'Z') { g_lang_zh = 1; g_language = 1; }
         LOC32(4) = FP32(argv, 8);
         R.si = 0;
         T += 6;
@@ -553,14 +555,15 @@ void game_load_init_data(u16 ax) {
         di = di + 1;
     }
     disk_access_end(ax);
+    zh_load_texts();
     G32(0x8BF3) = mem_calloc(0x29, 1);
-    far_memcpy(HPTR(G32(0x8BF3)), HPTR(g_text(63)), 7);
+    far_memcpy(HPTR(G32(0x8BF3)), HPTR(g_text(63)), g_lang_zh ? (u16)(LO16(rtl_strlen_w(W2(g_text(63)))) + 1) : 7);
     G32(0x8BF7) = g_text(71);
     G32(0x8C0A) = mem_calloc(0x29, 1);
-    far_memcpy(HPTR(G32(0x8C0A)), HPTR(g_text(67)), 6);
+    far_memcpy(HPTR(G32(0x8C0A)), HPTR(g_text(67)), g_lang_zh ? (u16)(LO16(rtl_strlen_w(W2(g_text(67)))) + 1) : 6);
     G32(0x8C0E) = g_text(76);
     G32(0x8C21) = mem_calloc(0x29, 1);
-    far_memcpy(HPTR(G32(0x8C21)), HPTR(g_text(69)), 0xA);
+    far_memcpy(HPTR(G32(0x8C21)), HPTR(g_text(69)), g_lang_zh ? (u16)(LO16(rtl_strlen_w(W2(g_text(69)))) + 1) : 0xA);
     G32(0x8C25) = g_text(145);
     mem_zero(DSP(0x19A0), 0x4D);
     memset(g_ad_offers_extra, 0, (AD_OFFERS_MAX - 10) * 0x7);   /* --ad-offers: the offers past 10 */

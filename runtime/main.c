@@ -514,8 +514,9 @@ int main(int argc, char **argv) {
         if (!given['A'] && (v = settings_get("game", "language"))) {
             if (!strcmp(v, "english") || !strcmp(v, "e")) prog_args = "e";
             else if (!strcmp(v, "german") || !strcmp(v, "d")) prog_args = "d";
+            else if (!strcmp(v, "chinese") || !strcmp(v, "zh") || !strcmp(v, "zh-tw") || !strcmp(v, "z")) prog_args = "z";
             else if (!strcmp(v, "ask")) prog_args = NULL;
-            else fprintf(stderr, "[settings] language: english, german or ask, not '%s'\n", v);
+            else fprintf(stderr, "[settings] language: english, german, chinese or ask, not '%s'\n", v);
         }
         if (!given['N'] && (b = settings_bool(settings_get("sound", "sound"))) == 0) adlib_enabled = 0;
         if (!given['h'] && (b = settings_bool(settings_get("input", "tv_back"))) >= 0) tv_back_opt = b;
@@ -656,6 +657,10 @@ int main(int argc, char **argv) {
     if (!fix_init() && mouse_system) {             /* the machine-level build: its own arrow, eased */
         if (!mouse_from_settings) fprintf(stderr, "--mouse system: only the decompiled build (build/mtv-dec) has it; free here\n");
         mouse_system = 0;
+    }
+    /* Traditional Chinese mode renders 24x24 glyphs on the 4x hr-pixel layer */
+    if (prog_args && (prog_args[0] == 'z' || prog_args[0] == 'Z') && use_native && !difftest_on && !DISPLAY_IS_HR(display_filter)) {
+        display_filter = DISPLAY_HR_PIXEL;
     }
     /* --filter hr / hr-pixel: cells only where the decompiled code draws (not under the
      * interpreter or the difftest, which run the original's machine code); else MMPX, or

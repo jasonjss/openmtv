@@ -4,8 +4,10 @@
 /gen_intro/
 /src_new/
 # working copies of the original game files -- never commit them
+/madtv_game/
 /run/
 /run_intro/
+/.venv/
 *.RSC
 *.rsc
 *.EXE

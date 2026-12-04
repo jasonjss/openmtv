@@ -7,6 +7,7 @@
  * and to the difftest tables -- keep it when editing.
  */
 #include "game.h"
+#include "zh.h"
 
 /* 0DDD:0001  draw a string on the screen buffer at x,y */
 u16 text_draw(u16 a0, u16 a1, u16 a2, u16 a3) {
@@ -165,6 +166,9 @@ L_0372:
                 si = di - 1;
                 while (((i16)si) > 0) {
                     LOOP_TICK(14);
+                    if (g_lang_zh && FP8(l_E, si) >= 0x80 && (FP8(l_E, si) & 0xC0) != 0x80 && (a5 & 1) != 0) {
+                        goto L_03C7;
+                    }
                     if (FP8(l_E, si) == 0x20) {
 L_039F:
                         if ((a5 & 1) != 0) {
@@ -261,6 +265,9 @@ L_04E1:
                 si = l_8 - 1;
                 while (((i16)si) > 0) {
                     LOOP_TICK(14);
+                    if (g_lang_zh && FP8(a0, si) >= 0x80 && (FP8(a0, si) & 0xC0) != 0x80 && (a3 & 1) != 0) {
+                        goto L_0537;
+                    }
                     if (FP8(a0, si) == 0x20) {
 L_0511:
                         if ((a3 & 1) != 0) {

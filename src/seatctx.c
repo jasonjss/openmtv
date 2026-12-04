@@ -30,6 +30,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "game.h"
+#include "zh.h"
 #include "seat.h"
 #include "mpsave.h"
 #include "fixes.h"
@@ -460,7 +461,8 @@ void mp_knock_status_text(u32 buf) {
         who[n] = c == '~' ? ' ' : (char)c;   /* ('~' breaks the line in the game's texts) */
     who[n] = 0;
     char *s = (char *)HPTR(buf);
-    if (!mins) snprintf(s, 0x3E8, g_language == 0 ? "Besetzt! %s muss jetzt raus." : "Occupied! %s has to leave now.", who);
+    if (!mins) snprintf(s, 0x3E8, g_lang_zh ? "使用中！%s 必須立刻離開。" : (g_language == 0 ? "Besetzt! %s muss jetzt raus." : "Occupied! %s has to leave now."), who);
+    else if (g_lang_zh) snprintf(s, 0x3E8, "使用中！%s 必須在 %d 分鐘內離開。", who, mins);
     else if (g_language == 0) snprintf(s, 0x3E8, "Besetzt! Noch %d Min., dann muss %s raus.", mins, who);
     else snprintf(s, 0x3E8, "Occupied! %s has to leave in %d min.", who, mins);
 }
