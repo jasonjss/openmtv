@@ -146,7 +146,7 @@ func parse(args []string) (options, error) {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
-		case a == "d" || a == "e":
+		case a == "d" || a == "e" || a == "z":
 			o.lang = a
 		case a == "--classic":
 			o.fixes = "--classic"

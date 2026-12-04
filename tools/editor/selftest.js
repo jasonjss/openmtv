@@ -496,14 +496,19 @@ async function selftestGerman({ ok, wait, typeInto, go2, W, confirmDialog }) {
   const badPh = Object.keys(DE).filter((k) => [...ph(DE[k])].some((p) => !ph(k).has(p)));
   const unused = Object.keys(DE).filter((k) => !keys.includes(k));
   ok(!badPh.length && !unused.length, `German table: ${Object.keys(DE).length} texts, placeholders agree, none unused` + (badPh.length ? ' -- placeholders: ' + badPh.join(' | ') : '') + (unused.length ? ' -- unused: ' + unused.join(' | ') : ''));
+  const noZh = keys.filter((k) => !(k in ZH_TW));
+  const badPhZh = Object.keys(ZH_TW).filter((k) => [...ph(ZH_TW[k])].some((p) => !ph(k).has(p)));
+  const unusedZh = Object.keys(ZH_TW).filter((k) => !keys.includes(k));
+  ok(!noZh.length && !badPhZh.length && !unusedZh.length, `Traditional Chinese table: ${Object.keys(ZH_TW).length} texts, placeholders agree, none unused`
+    + (noZh.length ? ' -- missing: ' + noZh.join(' | ') : '') + (badPhZh.length ? ' -- placeholders: ' + badPhZh.join(' | ') : '') + (unusedZh.length ? ' -- unused: ' + unusedZh.join(' | ') : ''));
   const fd = st.meta.fields_de || {}, allF = Object.entries(st.meta.fields).flatMap(([k, fs]) => fs.map((f) => k + ':' + f[2]));
   const noHelp = allF.filter((x) => !(fd[x.split(':')[0]] || {})[x.split(':')[1]]);
   const used = SECTIONS.flatMap((s) => s.groups.flatMap((g) => g.fields || [])).map((f) => f.help).filter((x) => /^\w+:\w+$/.test(x || ''));
   ok(!noHelp.length && used.every((x) => !noHelp.includes(x)), `field help: all ${allF.length} catalog fields in German (the form uses ${new Set(used).size})` + (noHelp.length ? ' -- missing: ' + noHelp.join(' ') : ''));
 
   /* the first choice of the interface language, and a switch is kept */
-  const cases = [['?ui=de', 'en', 'en-US', 'de'], ['?ui=en', 'de', 'de-DE', 'en'], ['?selftest', 'de', 'de-DE', 'en'], ['?selftest&ui=de', null, 'en-US', 'de'],
-    ['', 'de', 'en-US', 'de'], ['', 'en', 'de-DE', 'en'], ['', null, 'de-AT', 'de'], ['', 'xx', 'de', 'de'], ['', null, 'fr-FR', 'en'], ['', null, undefined, 'en']];
+  const cases = [['?ui=de', 'en', 'en-US', 'de'], ['?ui=en', 'de', 'de-DE', 'en'], ['?ui=zh-tw', 'en', 'en-US', 'zh-tw'], ['?selftest', 'de', 'de-DE', 'en'], ['?selftest&ui=de', null, 'en-US', 'de'],
+    ['', 'de', 'en-US', 'de'], ['', 'en', 'de-DE', 'en'], ['', null, 'de-AT', 'de'], ['', null, 'zh-TW', 'zh-tw'], ['', 'xx', 'de', 'de'], ['', null, 'fr-FR', 'en'], ['', null, undefined, 'en']];
   const wrong = cases.filter(([q, k, b, want]) => pickUiLang(q, k, b) !== want);
   const kept = keptUiLang();
   setUiLang(startLang === 'de' ? 'en' : 'de');

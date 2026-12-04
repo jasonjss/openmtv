@@ -1203,8 +1203,11 @@ func mpDefaults(v map[string]map[string]string) obj {
 		fixes = "none"
 	}
 	lang := "e"
-	if g("language", "english") == "german" {
+	switch g("language", "english") {
+	case "german":
 		lang = "d"
+	case "chinese":
+		lang = "z"
 	}
 	credit := n("credit_line", 700000)
 	if g("credit_line", "") == "original" {

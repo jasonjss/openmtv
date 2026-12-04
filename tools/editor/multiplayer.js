@@ -64,7 +64,8 @@ function mpDifficulty() { try { return [1, 2, 3].includes(+localStorage.getItem(
 /* the host's game as the network games' settings file has it (and the difficulty kept here) */
 function mpDefaults() {
   const fx = sv('game', 'classic', true) === 'yes' ? 'none' : sv('game', 'fixes', true) || 'all';
-  return { lang: sv('game', 'language', true) === 'german' ? 'd' : 'e', fixes: fx, difficulty: mpDifficulty(),
+  const _gl = sv('game', 'language', true);
+  return { lang: _gl === 'german' ? 'd' : (_gl === 'chinese' ? 'z' : 'e'), fixes: fx, difficulty: mpDifficulty(),
     speed4: sv('game', 'fourth_speed', true) === 'yes', aiimp: sv('game', 'ai_improve', true) || 'off', money: Number(sv('game', 'start_money', true) || 200000),
     credit: sv('game', 'credit_line', true) === CREDIT_ORIGINAL ? 0 : Number(sv('game', 'credit_line', true) || 700000), terror: Number(sv('game', 'terror_damage', true) ?? 50000),
     sammy: SAMMY_KEYS.map((k) => Number(sv('game', k, true) ?? 0)), offers: Number(sv('game', 'ad_offers', true) || 10),
@@ -74,7 +75,7 @@ function mpDefaults() {
 /* the host changes the game: in the lobby, and kept for the next one */
 function mpGameSet(changes) {
   const keep = {};
-  if ('lang' in changes) keep.language = changes.lang === 'd' ? 'german' : 'english';
+  if ('lang' in changes) keep.language = changes.lang === 'd' ? 'german' : (changes.lang === 'z' ? 'chinese' : 'english');
   if ('fixes' in changes) keep.fixes = changes.fixes;
   if ('speed4' in changes) keep.fourth_speed = changes.speed4 ? 'yes' : 'no';
   if ('sertop' in changes) keep.series_topicality = changes.sertop ? 'yes' : 'no';
@@ -605,7 +606,7 @@ function lobbyTabs(g, isHost, saved, classicOn, keptFx, check) {
     jump: () => showFix('lobby', 'credit-repay', (i) => { st.mp.fixGroup = i; }) });
   const rules = [
     [[T('General'), [
-      row('lang', T('Language'), T('The game\'s language: the same for everyone.'), seg('lang', [['e', T('English')], ['d', T('German')]]), set.lang !== 'd', T('English'), { lang: 'e' }),
+      row('lang', T('Language'), T('The game\'s language: the same for everyone.'), seg('lang', [['e', T('English')], ['d', T('German')], ['z', T('Traditional Chinese')]]), set.lang !== 'd', T('English'), { lang: 'e' }),
       row('difficulty', T('Difficulty'), T('As in the game\'s own setup.'), seg('difficulty', [[1, T('Easy')], [2, T('Normal')], [3, T('Difficult')]]), (set.difficulty ?? 2) === 2, T('Normal'), { difficulty: 2 })]],
     [T('Start'), [
       row('money', T('Start money'), T('Your cash when a new game starts (also with Classic); a saved game keeps its own. The credit stays $ 200,000.'),

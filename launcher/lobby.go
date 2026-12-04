@@ -1069,7 +1069,7 @@ func (l *lobby) saveHave(path, h string, meta obj) {
 func (l *lobby) command(m obj) ([]string, error) {
 	s, _ := m["settings"].(obj)
 	lang, _ := s["lang"].(string)
-	if lang != "d" { // (the host's setting, the game's first argument: nothing else)
+	if lang != "d" && lang != "z" { // (the host's setting, the game's first argument: nothing else)
 		lang = "e"
 	}
 	ai, _ := s["aiimp"].(string)

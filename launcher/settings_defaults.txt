@@ -26,7 +26,7 @@ integer = no
 cast_fit = no
 
 [game]
-# english, german, or ask (the game's own prompt)
+# english, german, chinese, or ask (the game's own prompt)
 language = english
 # classic: exactly the original game, none of its bugs fixed (yes), whatever
 # "fixes" below says -- it stays the choice for when classic is off again

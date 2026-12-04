@@ -58,7 +58,43 @@ const FIX_DE = {
   'trendy-studios': 'die Show „Im Trend“ (Film 138) beendet beim Senden die Produktionssperre jedes laufenden Studios, egal wer sie sendet: ein mitten im Dreh zurückgegebenes Studio wird sofort frei, die Produktion ist verloren, und später „beendet“ das Spiel Drehbuch 0 über das Nachrichtenbudget eines Computerspielers. Mit der Korrektur wird das Studio von „Im Trend“ nach dem Dreh frei (sein Drehbuch ist dann weg), ebenso ein Studio, das in einem älteren Spielstand für immer gesperrt blieb',
   'studio-reserved': 'die Vormerkung eines Studios (wartender Mieter oder spätere Rückgabe) wird nie gelöscht: es wird nach jeder Produktion wieder abgegeben oder erneut übernommen (und bezahlt)',
 };
-const fixDesc = (f) => (UI.lang === 'de' && FIX_DE[f.name]) || f.desc;
+const FIX_ZH_TW = {
+  'intruder': '當片庫中僅有影集時，執達吏／恐怖分子會導致遊戲永久卡死；愛情片永遠不會被查封',
+  'random0': 'random_n(0) 發生除以零錯誤，導致遊戲跳出「Divide error」並終止',
+  'ai-studio': '電腦對手失去攝影棚後會「租用」第 13 號無效攝影棚，從此不再製作節目',
+  'ai-fill-hour': '電腦對手預估節目收視人數時，誤將節目類型代碼當成播出時段',
+  'ai-series-rule': '電腦對手檢查廣告的節目類型條件時，誤拿電影編號 -24 而非該影集來比對',
+  'series-avg': '電腦對手計算影集平均時效性時，誤從第 2..n+1 集計算而低估價值',
+  'estate-text': '房地產仲介顯示「Warning: Psychiatrist」等房間名稱，而非正確的提示訊息',
+  'tx-price': '購買發射台時檢查的是「新增觀眾數 × 61.6」而非實際價格，導致資金不足也能購買',
+  'library-owner': '從片庫架上取下又放回的電影會維持「在市場上」的狀態，代理商仍會將其售出',
+  'news-cache': '新聞收件匣全滿時，第 2 與第 3 則新聞會錯誤顯示第 1 則的標題',
+  'ai-odd-range': '電腦對手檢查奇數片長規則時讀取到未初始化的堆疊殘留值，導致從不拒絕影片',
+  'boss-music': '結局動畫前進入老闆辦公室時未傳入參數停止音樂，導致音樂持續播放',
+  'film-200': '資料修正：第 200 號電影「Prince of Darkness」原版誤植為「xxx」、德文簡介遭截斷且永遠不會上架',
+  'live-aid': '資料修正：第 164 號電影「Live Aid」（拍賣會現場轉播）原版片長為 0 小時，導致電腦不競標、排程無法覆蓋原節目，且播出後仍留於片庫並在夜間被判為「錯過」，亦可能出現無法排程的凌晨 1 點時段',
+  'video-connection': '資料修正：綜藝節目「Video-Connection」（劇本 20）對主持人與來賓毫無能力要求，任何陣容契合度皆為 0%，僅看佈景等級——最高品質僅 3 且幾乎沒有觀眾',
+  'catch-bounty': '在自己房間抓到競爭對手時，只有第 1 電視台能獲得檢舉獎金',
+  'ai-visit': '電腦對手潛入破壞時總是跑去第 1 電視台的房間，而非人類玩家的房間',
+  'ai-trendy': '電腦對手播出「Trendy」時會把流行趨勢寫入其他變數（憑空觸發 Betty 送禮），而非正確學習趨勢',
+  'ai-rival': '電腦對手的每日預算規劃誤把自己當成競爭對手',
+  'ai-arrived': '只有第一位電腦對手能在已抵達的門前立即行動；第二位會再次傻等 300 個刻度',
+  'title-cache': '片庫與手提箱中的電影合計達 47 部以上時，標題快取溢位：最後的電影失去標題，影集則顯示電影標題與亂碼集數名稱',
+  'case-owner': '從片庫架上放入手提箱的錄影帶沒有設定持有者：只要玩家還帶著它，電影代理商就可能把它賣給別人',
+  'credit-repay': '負債時向老闆選擇「償還貸款」反而會獲得現金，藉此無限突破信用額度；若超額還款還會變成負貸款並每日領取 5% 利息（連線對戰固定開啟）',
+  'case-corner': '電影代理商手提箱右下角邊框藏著一部無標題電影（以本時段自家節目吸引力作為電影編號），可無限重複賣給代理商，每次皆會覆蓋並遺失之後買的錄影帶（連線對戰固定開啟）',
+  'ai-fill-genre': '電腦對手填補時段時，誤以目前最佳節目的類型（而非候選節目）檢查廣告限制，且依家庭影集受眾來評估所有影集',
+  'ai-lib-quality': '電腦對手計算片庫平均品質時會多算 12 筆幽靈項目，導致購片預算只看片庫數量而非品質',
+  'ai-rating': '電腦對手前一日收視人數超過每小時 2,150 萬（單顆衛星覆蓋量）時會發生整數溢位，誤以為沒人收看而幾乎不再簽廣告合約',
+  'ai-bids': '電腦對手的拍賣出價清單僅 11 格且幾乎不清空：積極競標的電腦會寫入越界，先破壞合約計數隨後導致當機',
+  'planner-row': '從已滿的片庫架取走錄影帶後，空出的位置會讀取到架位後方的記憶體（下一類型的第一部電影，或影集的類型計數器如影集 512）；在排程器點擊該空列會抓取錯誤類型的影片或直接當機',
+  'load-music': '從啟動畫面（啟動器保險箱或 iPhone 選單）載入存檔時，遊戲誤以為辦公室音樂已在播放，導致切換房間前完全沒有背景音樂',
+  'ai-warning': '當電腦對手試圖排程已逾時段的現場轉播電影時，人類玩家畫面會不斷彈出警告視窗直到當機；電腦對手採購清單過多時也會在玩家畫面彈出「採購清單過多！」警告',
+  'studio-takeover': '預約租用攝影棚的玩家在開租時，會拿到第 1–3 號公共房間（其他房間的門）而非該攝影棚',
+  'trendy-studios': '節目「Trendy」（電影 138）播出時會解除所有正在拍攝中攝影棚的鎖定：途中退租的攝影棚會立刻釋出並遺失製作，之後還會透過電腦對手的新聞預算錯誤「完成」第 0 號劇本。修復後僅在拍攝完畢時釋出自身攝影棚，並一併解鎖舊存檔中永久卡死的攝影棚',
+  'studio-reserved': '攝影棚的預約狀態（等待租客或到期歸還）永遠不會清除：每次拍攝結束後都會再次觸發釋出或重新扣款租用',
+};
+const fixDesc = (f) => (UI.lang === 'de' && FIX_DE[f.name]) || (UI.lang === 'zh-tw' && FIX_ZH_TW[f.name]) || f.desc;
 async function loadSettings(force, mp) {
   const k = settingsKey(mp);
   if (!st[k] || force) st[k] = await api('GET', SETTINGS_URL(mp));
@@ -835,7 +871,7 @@ function playRules() {
     jump: () => showFix('launcher', 'credit-repay', (i) => { st.launch.fixGroup = i; }) });
   const sammy = SAMMY_KEYS.map((k) => num(k));
   const cols = [
-    [[T('General'), [optRow('game', 'language', T('Language'), T('The game\'s language; "ask" shows the game\'s own prompt.'), [['english', T('English')], ['german', T('German')], ['ask', T('Ask')]])]],
+    [[T('General'), [optRow('game', 'language', T('Language'), T('The game\'s language; "ask" shows the game\'s own prompt.'), [['english', T('English')], ['german', T('German')], ['chinese', T('Traditional Chinese')], ['ask', T('Ask')]])]],
       [T('Start'), [
         amountRow('start_money', T('Start money'), T('Your cash when a new game starts (also with Classic); a saved game keeps its own. The credit stays $ 200,000.'),
           startMoney(num('start_money'), (v) => setSetting('game', 'start_money', String(v))), { tag: T('new game only') }),
@@ -986,7 +1022,7 @@ function renderSettings(w) {
           setCard(T('Sound and input'),
             row(T('Sound'), T('The AdLib music and the sound effects.'), seg('sound', 'sound', [['on', T('On')], ['off', T('Off')]])),
             row(T('Mouse'), T('Captured: the game takes the mouse (Pause releases it). Free: the system pointer moves the game\'s cursor, with the system\'s speed, and can leave the window. System: as Free, and the system\'s own arrow is the game\'s (no lag) -- in a network game carried items too; the game\'s other cursors stay.'),
-              seg('input', 'mouse', [['captured', T('Captured')], ['free', T('Free')], ['system', T('System')]])),
+              seg('input', 'mouse', [['captured', T('Captured')], ['free', T('Free|mouse')], ['system', T('System')]])),
             row(T('TV monitor = back'), T('On a touch screen: a tap on the TV family\'s monitor, bottom right, is the right button -- back, out of a room -- so one hand will do. Two fingers tapped together are the right button anyway.'),
               seg('input', 'tv_back', [['no', T('No')], ['yes', T('Yes')]])),
             h('div', { class: 'hint', 'data-setting-note': 'mouse', style: 'grid-column:1/-1' }, icon('lock', 12), ' ',

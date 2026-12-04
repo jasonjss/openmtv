@@ -59,7 +59,7 @@ static const char defaults[] =
 
     "\n"
     "[game]\n"
-    "# english, german, or ask (the game's own prompt)\n"
+    "# english, german, chinese, or ask (the game's own prompt)\n"
     "language = english\n"
     "# classic: exactly the original game, none of its bugs fixed (yes), whatever\n"
     "# \"fixes\" below says -- it stays the choice for when classic is off again\n"

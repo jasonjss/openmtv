@@ -32,7 +32,7 @@ var schema = []settingKind{
 	{"display", "integer", "bool", []any{"no", "yes"}},
 	{"display", "cast_fit", "bool", []any{"no", "yes"}},
 	{"display", "ai_pictures", "path", []any{""}}, // a picture set (ki.go), empty: none
-	{"game", "language", "choice", []any{"english", "german", "ask"}},
+	{"game", "language", "choice", []any{"english", "german", "chinese", "ask"}},
 	{"game", "classic", "bool", []any{"no", "yes"}},
 	{"game", "fixes", "fixes", []any{"all"}},
 	{"game", "start_money", "int", []any{200000, 0, 100000000}},
