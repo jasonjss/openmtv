@@ -6,8 +6,10 @@
  * comment above it; that address ties it to the machine-level twin in gen/
  * and to the difftest tables -- keep it when editing.
  */
+#include <string.h>
 #include "game.h"
 #include "fixes.h"
+#include "zh.h"
 
 /* 048C:0007  load the texts of player a0's news inbox, broadcast slots (and the dragged item in the news room) into g_news_txt_cache */
 u16 txt_news_cache_load(u16 a0, u16 ax) {
@@ -78,7 +80,12 @@ void txt_news_cache_load_one(u16 a0, u16 a1) {
     FUNC_TICK(81);
     l_2 = FP16(g_txt_index, a1 << 1) - (FP16(g_txt_index, (a1 - 1) << 1));
     g_news_txt_cache(a0 * 3) = a1;
-    if (l_2 == 0) {
+    const char *zh_n = g_lang_zh ? zh_db_news_node(a1) : NULL;
+    if (zh_n) {
+        u16 zlen = (u16)strlen(zh_n);
+        G32((a0 * 6) + 0x72BC) = mem_calloc(zlen + 1, 1);
+        far_memcpy(HPTR(MK32(g_news_txt_cache((a0 * 3) + 2), g_news_txt_cache((a0 * 3) + 1))), zh_n, zlen);
+    } else if (l_2 == 0) {
         G32((a0 * 6) + 0x72BC) = 0;
     } else {
         G32((a0 * 6) + 0x72BC) = mem_calloc(l_2 + 1, 1);
@@ -422,7 +429,13 @@ void txt_film_cache_load_one(u16 a0, u16 a1) {
     while (((i16)l_E) < 2) {
         LOOP_TICK(44);
         u32 *txt = more ? &more->txt[l_E] : &FP32(l_4, 0);
-        if (FP8(l_8, 0) == 0) {
+        const char *zh_f = g_lang_zh ? zh_db_film(a0, l_E) : NULL;
+        if (zh_f) {
+            u16 zlen = (u16)strlen(zh_f);
+            *txt = mem_calloc(zlen + 1, 1);
+            far_memcpy(HPTR(*txt), zh_f, zlen);
+            l_8 = MK32(HI16(l_8), LO16(l_8) + (FP8(l_8, 0) + 1));
+        } else if (FP8(l_8, 0) == 0) {
             *txt = 0;
             l_8 = MK32(HI16(l_8), LO16(l_8) + 1);
         } else {
@@ -778,7 +791,13 @@ void txt_series_cache_load_one(u16 a0, u16 a1) {
     l_12 = 0;
     while (l_12 < 0x16) {
         LOOP_TICK(44);
-        if (FP8(l_C, 0) == 0) {
+        const char *zh_s = g_lang_zh ? zh_db_series(a0, l_12) : NULL;
+        if (zh_s) {
+            u16 zlen = (u16)strlen(zh_s);
+            FP32(l_8, 0) = mem_calloc(zlen + 1, 1);
+            far_memcpy(HPTR(FP32(l_8, 0)), zh_s, zlen);
+            l_C = MK32(HI16(l_C), LO16(l_C) + (FP8(l_C, 0) + 1));
+        } else if (FP8(l_C, 0) == 0) {
             FP32(l_8, 0) = 0;
             l_C = MK32(HI16(l_C), LO16(l_C) + 1);
         } else {
@@ -956,7 +975,13 @@ void txt_script_cache_load_one(u16 a0, u16 a1) {
     l_E = 0;
     while (((i16)l_E) < 16) {
         LOOP_TICK(44);
-        if (FP8(l_8, 0) == 0) {
+        const char *zh_p = g_lang_zh ? zh_db_script(a0, l_E) : NULL;
+        if (zh_p) {
+            u16 zlen = (u16)strlen(zh_p);
+            FP32(l_4, 0) = mem_calloc(zlen + 1, 1);
+            far_memcpy(HPTR(FP32(l_4, 0)), zh_p, zlen);
+            l_8 = MK32(HI16(l_8), LO16(l_8) + (FP8(l_8, 0) + 1));
+        } else if (FP8(l_8, 0) == 0) {
             FP32(l_4, 0) = 0;
             l_8 = MK32(HI16(l_8), LO16(l_8) + 1);
         } else {

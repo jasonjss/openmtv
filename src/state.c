@@ -230,16 +230,40 @@ void state_block_freed(u32 fp) {
  * routines): a handle at a segment the game never addresses (F800 + 100h
  * per slot), resolved by host_addr() while it is held. */
 u32 host_handle(void *p, u16 n) {
+    int slot = -1;
     for (int i = R_HANDLES; i < HOST_REGIONS; i++)
-        if (!host_regions[i].len) {
-            u16 seg = (u16)(0xF800 + (i - R_HANDLES) * 0x100);
-            host_regions[i].lin = (u32)seg << 4;
-            host_regions[i].host = p;
-            host_regions[i].len = n;
-            return (u32)seg << 16;
+        if (!host_regions[i].len) { slot = i; break; }
+    if (slot < 0) {
+        cpu_halt("host_handle: no free slot");
+        return 0;
+    }
+    /* Allocate a non-overlapping linear address range in [0xD0000, 0xFFFFF] */
+    u32 seg = 0xD000;
+    for (;;) {
+        int clash = 0;
+        u32 start = seg << 4;
+        u32 end = start + (n ? n : 1);
+        if (end > 0x100000u) {
+            cpu_halt("host_handle: out of address space");
+            return 0;
         }
-    cpu_halt("host_handle: no free slot");
-    return 0;
+        for (int j = 0; j < HOST_REGIONS; j++) {
+            if (!host_regions[j].len) continue;
+            u32 r0 = host_regions[j].lin;
+            u32 r1 = r0 + host_regions[j].len;
+            if (start < r1 && end > r0) {
+                seg = ((r1 + 0xFFFu) >> 4) & ~0xFFu;
+                if (seg <= (start >> 4)) seg = (start >> 4) + 0x100;
+                clash = 1;
+                break;
+            }
+        }
+        if (!clash) break;
+    }
+    host_regions[slot].lin = seg << 4;
+    host_regions[slot].host = p;
+    host_regions[slot].len = n;
+    return seg << 16;
 }
 void host_handle_release(u32 fp) {
     u32 a = lin(FPSEG(fp), FPOFF(fp));

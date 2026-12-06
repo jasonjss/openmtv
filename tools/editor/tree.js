@@ -47,7 +47,7 @@ function renderTree(sec, w, ins) {
   const t = cs !== 'none' && recById('news_templates', cs);
   const steps = t ? storySteps(t) : new Map(unreachedNodes().map((n) => [n.id, 1]));
   const head = h('div', { class: 'tbar' }, h('span', { class: 'ttl' }, t ? T('Story {id}, {category}', { id: t.id, category: newsCategory(t.category) }) : T('Steps outside the stories')), viewToggle(sec));
-  if (t) t.parts.forEach((p, k) => { if (p) { const tp = recById('news_topics', p % 1000); head.append(h('button', { class: 'chip', onclick: () => go('topics', p % 1000) }, T('#{k} = topic {topic}: {phrases}', { k: k + 1, topic: p % 1000, phrases: tp ? (tp.text?.[st.lang] || []).filter(Boolean).slice(0, 2).join(', ') + ', ...' : '?' }))); } });
+  if (t) t.parts.forEach((p, k) => { if (p) { const tp = recById('news_topics', p % 1000); head.append(h('button', { class: 'chip', onclick: () => go('topics', p % 1000) }, T('#{k} = topic {topic}: {phrases}', { k: k + 1, topic: p % 1000, phrases: tp ? topicPhrases(tp).slice(0, 2).join(', ') + ', ...' : '?' }))); } });
   w.append(head);
   const maxStep = Math.max(1, ...steps.values());
   const lanes = h('div', { class: 'lanes' });
@@ -79,7 +79,7 @@ function renderTree(sec, w, ins) {
   const ctx = { req: {} };
   const g = sec.groups.find((x) => x.key === 'headline');
   const heads = h('div', { class: 'textblock' });
-  for (const l of LANGS) heads.append(...textItem(sec, r, Object.assign({}, g.texts[0], { label: T('Headline, {lang}', { lang: LANG_NAME[l] }) }), l, ctx));
+  for (const l of TEXT_LANGS) heads.append(...textItem(sec, r, Object.assign({}, g.texts[0], { label: T('Headline, {lang}', { lang: LANG_NAME[l] }) }), l, ctx));
   ins.append(panel(T('Step #{id}', { id: r.id }), heads));
   ins.append(PANELS.headline(sec, r));
   /* the preview with other phrases of the story's topics (news_text picks one per part) */
@@ -89,7 +89,10 @@ function renderTree(sec, w, ins) {
     t.parts.forEach((p, k) => {
       const tp = p && recById('news_topics', p % 1000);
       if (!tp || !txt(r, null, editLang()).includes('#' + (k + 1))) return;
-      const ph = (tp.text?.[editLang()] || []).map((x, v) => [v + 1, x]).filter((x) => x[1]);
+      const phList = editLang() === 'zh' && st.zh?.db?.news_topics
+        ? Array.from({ length: 10 }, (_, v) => st.zh.db.news_topics[String(tp.id)]?.[String(v)] || tp.text?.en?.[v] || '')
+        : (tp.text?.[editLang()] || []);
+      const ph = phList.map((x, v) => [v + 1, x]).filter((x) => x[1]);
       tries.append(h('div', { class: 'inline' }, `#${k + 1} =`, h('select', { 'data-variant': k + 1, onchange: (e) => { st.newsVariants[k] = +e.target.value; runLive(); } },
         ...ph.map(([v, x]) => h('option', { value: v, selected: (st.newsVariants[k] || 1) === v }, x)))));
     });

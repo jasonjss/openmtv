@@ -9,6 +9,7 @@
 #include "game.h"
 #include "seat.h"
 #include "fixes.h"
+#include "zh.h"
 
 /* A table resource with more bytes than the records the game has room for (films,
  * series, ads: state.c table_count; the others: the original's fixed counts) -- a
@@ -107,6 +108,29 @@ void data_load_tables(void) {
     }
     t29 = mem_free(g_initdata_lo, g_initdata_hi);
     disk_access_end(t29);
+    if (g_lang_zh) {
+        for (l_4 = 1; l_4 <= g_nads; l_4++) {
+            const char *za0 = zh_db_ad(l_4, 0);
+            const char *za1 = zh_db_ad(l_4, 1);
+            if (za0) {
+                u32 fp = zh_register_db_str(za0);
+                if (fp) FP32(ads_at(l_4), 0) = fp;
+            }
+            if (za1) {
+                u32 fp = zh_register_db_str(za1);
+                if (fp) FP32(ads_at(l_4), 4) = fp;
+            }
+        }
+        for (l_4 = 1; l_4 <= 50; l_4++) {
+            for (l_2 = 1; l_2 <= 10; l_2++) {
+                const char *zt = zh_db_news_topic(l_4, l_2 - 1);
+                if (zt) {
+                    u32 fp = zh_register_db_str(zt);
+                    if (fp) FP32(MK32(DSEG, ((l_4 * 0x38) + 0x5593) + (l_2 << 2)), 0) = fp;
+                }
+            }
+        }
+    }
     script_init_episodes();
     return;
 }

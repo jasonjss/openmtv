@@ -51,15 +51,38 @@ const st = {
 const editLang = () => st.plang || st.lang;     /* the previews' language: the one being edited */
 
 /* ---------------------------------------------------------------- the game's text: metrics, wrap, format */
-function chW(ch) { const m = st.meta.metrics; return ch in m ? m[ch] : m['.']; }
+function chW(ch) {
+  const cp = ch.codePointAt(0);
+  if (cp >= 0x80) return 6;
+  const m = st.meta.metrics;
+  return ch in m ? m[ch] : m['.'];
+}
 function textW(s) { let w = 0; for (const ch of s) w += chW(ch); return w; }
 function wrap(s, width) {
   const out = [];
   for (const para of String(s).split('~')) {
     let line = '';
     for (const word of para.split(' ')) {
+      if (!word) {
+        if (line && textW(line + ' ') <= width) line += ' ';
+        continue;
+      }
       const cand = line ? line + ' ' + word : word;
-      if (textW(cand) > width && line) { out.push(line); line = word; } else line = cand;
+      if (textW(cand) <= width) {
+        line = cand;
+      } else if (!/[^\x00-\x7F]/.test(word)) {
+        if (line) out.push(line);
+        line = word;
+      } else {
+        if (line) {
+          if (textW(line + ' ') <= width) line += ' ';
+          else { out.push(line); line = ''; }
+        }
+        for (const ch of word) {
+          if (line && textW(line + ch) > width) { out.push(line); line = ch; }
+          else line += ch;
+        }
+      }
     }
     out.push(line);
   }
@@ -115,10 +138,22 @@ function glyph(k, color) {
   g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, c.width, c.height);
   return (st.glyphCache[key] = c);
 }
-function drawText(g, s, x, y, color) {
+function drawText(g, s, x, y, color, pxScale = 1) {
   const map = st.meta.glyphs;
   for (const ch of String(s)) {
-    if (ch !== ' ') { const gl = glyph(map[ch] ?? map['.'], color); if (gl) g.drawImage(gl, x, y); }
+    const cp = ch.codePointAt(0);
+    if (cp >= 0x80) {
+      g.save();
+      g.scale(1 / pxScale, 1 / pxScale);
+      g.font = `${Math.round(6 * pxScale)}px "Noto Sans CJK TC", "Microsoft JhengHei", "PingFang TC", sans-serif`;
+      g.fillStyle = color;
+      g.textBaseline = 'top';
+      g.fillText(ch, Math.round(x * pxScale), Math.round((y + 1) * pxScale));
+      g.restore();
+    } else if (ch !== ' ') {
+      const gl = glyph(map[ch] ?? map['.'], color);
+      if (gl) g.drawImage(gl, x, y);
+    }
     x += chW(ch);
   }
   return x;
@@ -131,9 +166,13 @@ const CARD_W = 141, TEXT_X = 7, TEXT_W = 127, FILM_LINES = 4, SERIES_LINES = 3;
 const PAL = { red: '#de2424', grey: '#818181', band: '#b2b2b2', black: '#000', blue: '#a1daf2' };
 function drawCard(canvas, rows, scale = 3) {
   const H = 2 + rows.length * 8 + 2;
-  canvas.width = CARD_W; canvas.height = H;
+  const hasNonAscii = rows.some((r) => (r.segs || [{ s: r.text || '' }]).some((seg) => !seg.bar && /[^\x00-\x7F]/.test(seg.s || '')) || /[^\x00-\x7F]/.test(r.right || ''));
+  const pxScale = hasNonAscii ? Math.max(4, scale) : 1;
+  canvas.width = CARD_W * pxScale; canvas.height = H * pxScale;
   canvas.style.width = CARD_W * scale + 'px'; canvas.style.height = H * scale + 'px';
   const g = canvas.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  if (pxScale !== 1) g.scale(pxScale, pxScale);
   g.fillStyle = PAL.black; g.fillRect(0, 0, CARD_W, H);
   let y = 1;
   rows.forEach((r) => {
@@ -148,9 +187,9 @@ function drawCard(canvas, rows, scale = 3) {
         g.fillStyle = PAL.black;
         for (let t = 10; t < w; t += 10) g.fillRect(x + t, y + (t === w / 2 ? 3 : 4), 1, t === w / 2 ? 2 : 1);
         x += w + 4;
-      } else x = drawText(g, seg.s, x, y, r.color || PAL.black);
+      } else x = drawText(g, seg.s, x, y, r.color || PAL.black, pxScale);
     }
-    if (r.right) drawText(g, r.right, CARD_W - 5 - textW(r.right), y, PAL.black);
+    if (r.right) drawText(g, r.right, CARD_W - 5 - textW(r.right), y, PAL.black, pxScale);
     y += 8;
   });
   g.fillStyle = PAL.black; g.fillRect(0, y, CARD_W, 1);
@@ -213,14 +252,67 @@ function unkSet(rec, base, len, off, v) {        /* the uncovered run base..base
   if (/^0+$/.test(hx)) delete rec.unknown[key]; else rec.unknown[key] = hx;
   if (!Object.keys(rec.unknown).length) delete rec.unknown;
 }
+const recTableMap = new WeakMap();
+function recTableOf(rec) {
+  if (!rec || typeof rec !== 'object') return null;
+  if (recTableMap.has(rec)) return recTableMap.get(rec);
+  for (const t of ALL_TABLES()) {
+    const arr1 = st.data?.[t]?.records;
+    if (arr1 && arr1.includes(rec)) { recTableMap.set(rec, t); return t; }
+    const arr2 = st.orig?.[t]?.records;
+    if (arr2 && arr2.includes(rec)) { recTableMap.set(rec, t); return t; }
+  }
+  return null;
+}
 function txt(rec, i, lang = st.lang) {
+  if (lang === 'zh') {
+    const tbl = recTableOf(rec);
+    const db = tbl && st.zh?.db?.[tbl];
+    if (!db) return '';
+    if (tbl === 'news_nodes') return db[String(rec.id)] ?? '';
+    return db[String(rec.id)]?.[String(i)] ?? '';
+  }
   const t = rec.text && rec.text[lang];
   if (i === null) return typeof t === 'string' ? t : '';
   if (Array.isArray(t)) return t[i] ?? '';
   if (typeof t === 'string') return t;
   return '';
 }
+function zhOrigTxt(tbl, id, i) {
+  const db = tbl && st.zhOrig?.db?.[tbl];
+  if (!db) return '';
+  if (tbl === 'news_nodes') return db[String(id)] ?? '';
+  return db[String(id)]?.[String(i)] ?? '';
+}
+function topicPhrases(tp, lang = st.lang) {
+  if (!tp) return [];
+  if (lang === 'zh' && st.zh?.db?.news_topics) {
+    const entry = st.zh.db.news_topics[String(tp.id)];
+    if (entry) {
+      const arr = [];
+      for (let k = 0; k < 10; k++) if (entry[String(k)]) arr.push(entry[String(k)]);
+      if (arr.length) return arr;
+    }
+    return (tp.text?.en || []).filter(Boolean);
+  }
+  return (tp.text?.[lang] || []).filter(Boolean);
+}
 function setTxt(rec, i, v, lang) {
+  if (lang === 'zh') {
+    const tbl = recTableOf(rec);
+    if (!tbl) return;
+    st.zh = st.zh || { texts: {}, db: {} };
+    st.zh.db = st.zh.db || {};
+    st.zh.db[tbl] = st.zh.db[tbl] || {};
+    if (tbl === 'news_nodes') {
+      st.zh.db[tbl][String(rec.id)] = v;
+    } else {
+      st.zh.db[tbl][String(rec.id)] = st.zh.db[tbl][String(rec.id)] || {};
+      st.zh.db[tbl][String(rec.id)][String(i)] = v;
+    }
+    st.zhDirty = true;
+    return;
+  }
   rec.text = rec.text || {};
   if (i === null) { rec.text[lang] = v; return; }
   if (!Array.isArray(rec.text[lang])) rec.text[lang] = [];
@@ -600,10 +692,10 @@ function newsTemplateOf(id) {
 /* news_text 26A7:292F: every #n takes a phrase of the topic of part n (topic = code % 1000) */
 function newsHeadline(r, lang, variants) {
   const t = newsTemplateOf(r.id);
-  return (r.text?.[lang] || '').replace(/#(\d)/g, (m, n) => {
+  return txt(r, null, lang).replace(/#(\d)/g, (m, n) => {
     const topic = t && recById('news_topics', t.parts[+n - 1] % 1000);
     const v = (variants && variants[+n - 1]) || 1;
-    return topic ? (topic.text?.[lang] || [])[v - 1] || (topic.text?.[lang] || [])[0] || '<' + n + '>' : '<' + n + '>';
+    return topic ? txt(topic, v - 1, lang) || txt(topic, 0, lang) || '<' + n + '>' : '<' + n + '>';
   });
 }
 

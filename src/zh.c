@@ -214,4 +214,112 @@ void zh_load_texts(void) {
     }
     fclose(f);
     fprintf(stderr, "[zh] loaded %d Traditional Chinese UI texts\n", count);
+
+    FILE *db = open_zh_file("zh_db.txt");
+    if (db) {
+        extern void zh_load_db_file(FILE *f);
+        zh_load_db_file(db);
+        fclose(db);
+    }
+}
+
+/* ---- External Traditional Chinese database translation table ---- */
+#define ZH_DB_FILMS_MAX   256
+#define ZH_DB_SERIES_MAX  64
+#define ZH_DB_SCRIPTS_MAX 64
+#define ZH_DB_ADS_MAX     64
+#define ZH_DB_NODES_MAX   416
+#define ZH_DB_TOPICS_MAX  64
+
+static char *zh_films[ZH_DB_FILMS_MAX][2];
+static char *zh_series[ZH_DB_SERIES_MAX][22];
+static char *zh_scripts[ZH_DB_SCRIPTS_MAX][16];
+static char *zh_ads[ZH_DB_ADS_MAX][2];
+static char *zh_news_nodes[ZH_DB_NODES_MAX];
+static char *zh_news_topics[ZH_DB_TOPICS_MAX][10];
+
+#define ZH_DB_POOL_SIZE 65000
+static u8 zh_db_pool[ZH_DB_POOL_SIZE];
+static u16 zh_db_pool_used = 0;
+static u32 zh_db_pool_fp = 0;
+
+u32 zh_register_db_str(const char *s) {
+    if (!s) return 0;
+    if (!zh_db_pool_fp) zh_db_pool_fp = host_handle(zh_db_pool, sizeof zh_db_pool);
+    size_t len = strlen(s) + 1;
+    if (zh_db_pool_used + len > sizeof zh_db_pool) return 0;
+    u32 fp = MK32(FPSEG(zh_db_pool_fp), (u16)(FPOFF(zh_db_pool_fp) + zh_db_pool_used));
+    memcpy(zh_db_pool + zh_db_pool_used, s, len);
+    zh_db_pool_used += (u16)len;
+    return fp;
+}
+
+static char *zh_strdup(const char *s) {
+    size_t n = strlen(s) + 1;
+    char *p = (char *)malloc(n);
+    if (p) memcpy(p, s, n);
+    return p;
+}
+
+void zh_load_db_file(FILE *f) {
+    char line[4096];
+    int count = 0;
+    while (fgets(line, sizeof line, f)) {
+        size_t len = strlen(line);
+        while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) line[--len] = 0;
+        if (!line[0] || line[0] == '#') continue;
+        char *t1 = strchr(line, '\t');
+        if (!t1) continue;
+        *t1 = 0;
+        char *t2 = strchr(t1 + 1, '\t');
+        if (!t2) continue;
+        *t2 = 0;
+        char *t3 = strchr(t2 + 1, '\t');
+        if (!t3) continue;
+        *t3 = 0;
+        char kind = line[0];
+        int id = atoi(t1 + 1);
+        int idx = atoi(t2 + 1);
+        const char *txt = t3 + 1;
+        if (!txt[0]) continue;
+        if (kind == 'F' && id >= 1 && id < ZH_DB_FILMS_MAX && idx >= 0 && idx < 2) {
+            zh_films[id][idx] = zh_strdup(txt);
+            count++;
+        } else if (kind == 'S' && id >= 1 && id < ZH_DB_SERIES_MAX && idx >= 0 && idx < 22) {
+            zh_series[id][idx] = zh_strdup(txt);
+            count++;
+        } else if (kind == 'P' && id >= 1 && id < ZH_DB_SCRIPTS_MAX && idx >= 0 && idx < 16) {
+            zh_scripts[id][idx] = zh_strdup(txt);
+            count++;
+        } else if (kind == 'A' && id >= 1 && id < ZH_DB_ADS_MAX && idx >= 0 && idx < 2) {
+            zh_ads[id][idx] = zh_strdup(txt);
+            count++;
+        } else if (kind == 'N' && id >= 1 && id < ZH_DB_NODES_MAX) {
+            zh_news_nodes[id] = zh_strdup(txt);
+            count++;
+        } else if (kind == 'T' && id >= 1 && id < ZH_DB_TOPICS_MAX && idx >= 0 && idx < 10) {
+            zh_news_topics[id][idx] = zh_strdup(txt);
+            count++;
+        }
+    }
+    fprintf(stderr, "[zh] loaded %d Traditional Chinese database texts\n", count);
+}
+
+const char *zh_db_film(u16 id, int idx) {
+    return (id < ZH_DB_FILMS_MAX && idx >= 0 && idx < 2) ? zh_films[id][idx] : NULL;
+}
+const char *zh_db_series(u16 id, int idx) {
+    return (id < ZH_DB_SERIES_MAX && idx >= 0 && idx < 22) ? zh_series[id][idx] : NULL;
+}
+const char *zh_db_script(u16 id, int idx) {
+    return (id < ZH_DB_SCRIPTS_MAX && idx >= 0 && idx < 16) ? zh_scripts[id][idx] : NULL;
+}
+const char *zh_db_ad(u16 id, int idx) {
+    return (id < ZH_DB_ADS_MAX && idx >= 0 && idx < 2) ? zh_ads[id][idx] : NULL;
+}
+const char *zh_db_news_node(u16 id) {
+    return (id < ZH_DB_NODES_MAX) ? zh_news_nodes[id] : NULL;
+}
+const char *zh_db_news_topic(u16 id, int idx) {
+    return (id < ZH_DB_TOPICS_MAX && idx >= 0 && idx < 10) ? zh_news_topics[id][idx] : NULL;
 }

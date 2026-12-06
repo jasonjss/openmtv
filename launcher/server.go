@@ -17,6 +17,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -563,6 +564,13 @@ func (s *server) get(r *http.Request, parts []string, lang string) reply {
 			return fail(400, newMsg("no such thing").in(lang))
 		}
 		return s.picture(s.pics.roomPNG(n))
+	case len(parts) == 1 && parts[0] == "zh" && r.Method == "GET": // Traditional Chinese external translation tables
+		return reply{200, s.zhData()}
+	case len(parts) == 1 && parts[0] == "zh" && r.Method == "PUT":
+		if err := s.saveZhDB(body(r)); err != nil {
+			return fail(400, err.Error())
+		}
+		return reply{200, obj{"ok": true}}
 	}
 	return fail(404, newMsg("no such thing").in(lang))
 }
@@ -572,6 +580,126 @@ func (s *server) picture(b []byte, err error) reply {
 		return fail(400, err.Error())
 	}
 	return reply{200, b}
+}
+
+func (s *server) zhData() obj {
+	texts := map[string]string{}
+	if data, err := os.ReadFile(filepath.Join(root, "runtime", "zh_texts.txt")); err == nil {
+		for _, line := range strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n") {
+			if line == "" || strings.HasPrefix(line, "#") {
+				continue
+			}
+			if id, txt, ok := strings.Cut(line, "\t"); ok && txt != "" {
+				texts[id] = txt
+			}
+		}
+	}
+	db := map[string]any{
+		"films":       map[string]map[string]string{},
+		"series":      map[string]map[string]string{},
+		"screenplays": map[string]map[string]string{},
+		"ads":         map[string]map[string]string{},
+		"news_nodes":  map[string]string{},
+		"news_topics": map[string]map[string]string{},
+	}
+	kindTable := map[string]string{
+		"F": "films", "S": "series", "P": "screenplays", "A": "ads", "T": "news_topics",
+	}
+	if data, err := os.ReadFile(filepath.Join(root, "runtime", "zh_db.txt")); err == nil {
+		for _, line := range strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n") {
+			if line == "" || strings.HasPrefix(line, "#") {
+				continue
+			}
+			f := strings.SplitN(line, "\t", 4)
+			if len(f) != 4 || f[3] == "" {
+				continue
+			}
+			kind, id, idx, txt := f[0], f[1], f[2], f[3]
+			if kind == "N" {
+				db["news_nodes"].(map[string]string)[id] = txt
+			} else if tbl, ok := kindTable[kind]; ok {
+				m := db[tbl].(map[string]map[string]string)
+				if m[id] == nil {
+					m[id] = map[string]string{}
+				}
+				m[id][idx] = txt
+			}
+		}
+	}
+	return obj{"texts": texts, "db": db}
+}
+
+func (s *server) saveZhDB(b obj) error {
+	dbRaw, ok := b["db"].(obj)
+	if !ok {
+		return errors.New("missing db")
+	}
+	clean := func(v string) string {
+		v = strings.ReplaceAll(v, "\r", " ")
+		v = strings.ReplaceAll(v, "\n", " ")
+		v = strings.ReplaceAll(v, "\t", " ")
+		return v
+	}
+	sortedKeys := func(m obj) []string {
+		ks := make([]string, 0, len(m))
+		for k := range m {
+			ks = append(ks, k)
+		}
+		sort.Slice(ks, func(i, j int) bool {
+			ai, ei := strconv.Atoi(ks[i])
+			aj, ej := strconv.Atoi(ks[j])
+			if ei == nil && ej == nil {
+				return ai < aj
+			}
+			return ks[i] < ks[j]
+		})
+		return ks
+	}
+	var out strings.Builder
+	out.WriteString("# OpenMTV 繁體中文遊戲資料庫翻譯表 (UTF-8)\n")
+	out.WriteString("# 格式: <類型>\\t<ID>\\t<索引>\\t<繁體中文文字>\n")
+	out.WriteString("# 類型: A=廣告(ads), T=新聞片語(news_topics), P=劇本(screenplays),\n")
+	out.WriteString("#       N=新聞頭條(news_nodes), F=電影(films), S=影集(series)\n")
+	specs := []struct {
+		kind, table, title string
+	}{
+		{"A", "ads", "廣告 (ads)"},
+		{"T", "news_topics", "新聞片語 (news_topics)"},
+		{"P", "screenplays", "劇本 (screenplays)"},
+		{"N", "news_nodes", "新聞頭條樣板 (news_nodes)"},
+		{"F", "films", "電影與特別節目 (films)"},
+		{"S", "series", "影集 (series)"},
+	}
+	for _, sp := range specs {
+		tbl, _ := dbRaw[sp.table].(obj)
+		if tbl == nil {
+			continue
+		}
+		out.WriteString("\n# === " + sp.title + " ===\n")
+		for _, id := range sortedKeys(tbl) {
+			if sp.kind == "N" {
+				if v, ok := tbl[id].(string); ok && v != "" {
+					out.WriteString("N\t" + id + "\t0\t" + clean(v) + "\n")
+				}
+				continue
+			}
+			rec, _ := tbl[id].(obj)
+			if rec == nil {
+				continue
+			}
+			for _, idx := range sortedKeys(rec) {
+				if v, ok := rec[idx].(string); ok && v != "" {
+					out.WriteString(sp.kind + "\t" + id + "\t" + idx + "\t" + clean(v) + "\n")
+				}
+			}
+		}
+	}
+	p := filepath.Join(root, "runtime", "zh_db.txt")
+	tmp := p + ".tmp"
+	if err := os.WriteFile(tmp, []byte(out.String()), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, p)
 }
 
 func body(r *http.Request) obj {

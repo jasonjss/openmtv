@@ -17,6 +17,7 @@
 'use strict';
 
 const LANGS = ['en', 'de'];
+const TEXT_LANGS = ['en', 'zh', 'de'];
 const LANG_NAME = {};
 const filmGenres = () => st.meta.film_genres[st.lang].map((n, i) => [i + 1, n]);
 const seriesGenres = () => st.meta.series_genres[st.lang].map((n, i) => [i + 1, n]);
@@ -282,7 +283,7 @@ function defineSections() {
   ];
 }
 onUiLang(() => {
-  Object.assign(LANG_NAME, { en: T('English'), de: T('Deutsch') });
+  Object.assign(LANG_NAME, { en: T('English'), de: T('Deutsch'), zh: T('繁體中文') });
   MARKET.splice(0, MARKET.length, [0, T('Not in the game|market'), T('Neither the dealer nor the auction offers it')], [0x20, T('Dealer|market'), T('The film dealer offers it (flags bit 5)')], [0x60, T('Auction|market'), T('The auction offers it (flags bits 5 and 6)')]);
   NEWS_CATEGORY.splice(0, NEWS_CATEGORY.length, '', T('politics'), T('show business'), T('sundry'));
   SECTIONS.splice(0, SECTIONS.length, ...defineSections());
@@ -293,8 +294,8 @@ function titleOf(sec, rec, lang = st.lang) {
     case 'films': case 'series': return txt(rec, 0, lang) || T('(no title)');
     case 'ads': return txt(rec, 0, lang) || T('(no name)');
     case 'screenplays': return targetTitle(rec, lang) || (txt(rec, 0, lang).slice(0, 40) || T('(empty)'));
-    case 'news': return typeof rec.text?.[lang] === 'string' ? rec.text[lang] || T('(empty)') : T('(empty)');
-    case 'topics': return (rec.text?.[lang] || []).filter(Boolean).slice(0, 3).join(', ') || T('(empty)');
+    case 'news': return txt(rec, null, lang) || T('(empty)');
+    case 'topics': return topicPhrases(rec, lang).slice(0, 3).join(', ') || T('(empty)');
     case 'studios': return studioTitle(rec, lang);
   }
   return '';

@@ -12,5 +12,12 @@ u8 zh_detect_font_color(void);
 void zh_draw_glyph(u32 cp, u32 dst_bmp, int x, int y, u8 fg_col);
 void zh_load_texts(void);
 u32 zh_register_str(const char *s);
+u32 zh_register_db_str(const char *s);
+const char *zh_db_film(u16 id, int idx);
+const char *zh_db_series(u16 id, int idx);
+const char *zh_db_script(u16 id, int idx);
+const char *zh_db_ad(u16 id, int idx);
+const char *zh_db_news_node(u16 id);
+const char *zh_db_news_topic(u16 id, int idx);
 
 #endif

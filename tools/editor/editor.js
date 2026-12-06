@@ -307,7 +307,13 @@ const redo = () => undoStep(st.redo, st.undo, true);
 function updateUndo() { const u = $('#undo'), r = $('#redo'); if (u) { u.disabled = !st.undo.length; r.disabled = !st.redo.length; } }
 /* after a change made in the form: the record is changed already */
 function touched(o = {}) {
-  markDirty(o.tables);
+  if (o.zhOnly) {
+    st.zhDirty = true;
+    st.version = (st.version || 0) + 1;
+    scheduleStatusBar();
+  } else {
+    markDirty(o.tables);
+  }
   if (o.rerender) renderEntry();
   else { runLive(); }
 }
@@ -431,9 +437,25 @@ async function loadEditorData() {
   await loadGlyphs();
   const tables = ALL_TABLES();
   st.layer = await layerOn();
-  const [orig, strings] = await Promise.all([Promise.all(tables.map((t) => api('GET', `/api/original/${t}${layerQ()}`))), api('GET', '/api/strings')]);
+  const [orig, strings, zh] = await Promise.all([
+    Promise.all(tables.map((t) => api('GET', `/api/original/${t}${layerQ()}`))),
+    api('GET', '/api/strings'),
+    api('GET', '/api/zh').catch(() => null),
+  ]);
   tables.forEach((t, i) => { st.orig[t] = orig[i]; });
   st.strings = strings;                          /* the game's own texts (names of actor categories, the shop's items) */
+  const mapIdx = (arr, start, texts) => arr.map((s, k) => (texts && texts[String(start + k)]) || s);
+  const zhTexts = (zh && zh.texts) ? zh.texts : {};
+  st.zh = (zh && zh.db) ? zh : { texts: {}, db: {} };
+  st.zhOrig = clone(st.zh);
+  st.zhDirty = false;
+  st.strings.zh = (strings.en || []).map((s, i) => zhTexts[String(i)] || s);
+  st.meta.film_genres.zh = mapIdx(st.meta.film_genres.en || [], 27, zhTexts);
+  st.meta.series_genres.zh = mapIdx(st.meta.series_genres.en || [], 293, zhTexts);
+  st.meta.countries.zh = mapIdx(st.meta.countries.en || [], 318, zhTexts);
+  const cd = {};
+  for (const [k, v] of Object.entries(st.meta.card.en || {})) cd[k] = zhTexts[k] || v;
+  st.meta.card.zh = cd;
   try { st.railFolded = localStorage.getItem('madtv-editor-rail') === 'folded'; } catch (e) { /* ignore */ }
   try { st.cardScale = +localStorage.getItem('madtv-editor-scale') || 3; } catch (e) { /* ignore */ }
 }
@@ -521,7 +543,7 @@ function wireTop() {
     if (e.target.matches('input, textarea, select')) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); stepSel(e.key === 'ArrowDown' ? 1 : -1); }
   });
-  window.addEventListener('beforeunload', (e) => { if (st.dirty.size) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', (e) => { if (st.dirty.size || st.zhDirty) { e.preventDefault(); e.returnValue = ''; } });
   document.addEventListener('mouseover', (e) => {
     const t = e.target.closest('[data-tip]');
     const tip = $('#tip');
@@ -542,22 +564,31 @@ function wireTop() {
 
 async function save() {
   if (st.forking) await st.forking;
-  if (!st.dirty.size) { status(T('Nothing to save.')); return true; }
-  if (!st.mod) { status(T('Not saved: {why}', { why: T('no pack to save into') }), 'err'); return false; }
-  const problems = gameChecks();
+  if (!st.dirty.size && !st.zhDirty) { status(T('Nothing to save.')); return true; }
+  if (st.dirty.size && !st.mod) { status(T('Not saved: {why}', { why: T('no pack to save into') }), 'err'); return false; }
+  const problems = st.dirty.size ? gameChecks() : [];
   if (problems.length) { status(T('Not saved: {why}', { why: problems.join(' ') }), 'err'); return false; }
   try {
-    const unlock = !!modInfo(st.mod)?.protected || undefined;
-    for (const t of [...st.dirty]) {
-      await api('PUT', `/api/mods/${st.mod}/${t}`, { records: st.data[t].records, unlock, layer: st.layer || undefined });
-      st.dirty.delete(t);
+    if (st.zhDirty && st.zh?.db) {
+      await api('PUT', '/api/zh', { db: st.zh.db });
+      st.zhOrig = clone(st.zh);
+      st.zhDirty = false;
     }
-    st.mods = await api('GET', '/api/mods');
-    renderRailCounts(); renderStatusBar();
+    if (st.dirty.size) {
+      const unlock = !!modInfo(st.mod)?.protected || undefined;
+      for (const t of [...st.dirty]) {
+        await api('PUT', `/api/mods/${st.mod}/${t}`, { records: st.data[t].records, unlock, layer: st.layer || undefined });
+        st.dirty.delete(t);
+      }
+      st.mods = await api('GET', '/api/mods');
+      renderRailCounts();
+    }
+    renderStatusBar(); runLive();
     if (st.section === 'overview' || st.section === 'launcher') renderAll();
-    const inc = incomplete();
+    const inc = st.mod ? incomplete() : [];
     if (inc.length) status(T('Saved "{mod}" -- not playable yet: {why}.', { mod: st.mod, why: inc.join('; ') }), 'err');
-    else status(T('Saved "{mod}".', { mod: st.mod }), 'ok');
+    else if (st.mod) status(T('Saved "{mod}".', { mod: st.mod }), 'ok');
+    else status(T('Saved Traditional Chinese translations.'), 'ok');
     if (st.layerPending) await syncLayer();
     return true;
   } catch (e) {
@@ -596,10 +627,15 @@ function dialog(title, body, buttons, onClose) {
 }
 /* "Reset" in the header: the mod as it was last saved -- only the unsaved changes go */
 function discardDialog() {
-  if (!st.dirty.size) { status(T('Nothing to reset: "{mod}" has no unsaved changes.', { mod: st.mod })); return; }
-  dialog(T('Reset'), h('div', {}, T('Discard the unsaved changes in "{mod}"?', { mod: st.mod }), h('br'),
+  if (!st.dirty.size && !st.zhDirty) { status(T('Nothing to reset: "{mod}" has no unsaved changes.', { mod: st.mod || T('Original') })); return; }
+  dialog(T('Reset'), h('div', {}, T('Discard the unsaved changes in "{mod}"?', { mod: st.mod || T('Original') }), h('br'),
     h('span', { class: 'hint' }, T('The pack goes back to how it was last saved.'))),
-  [[T('Cancel'), 'grey'], [T('Discard'), 'red', async () => { await loadSelection(st.packs, { quiet: true }); status(T('"{mod}" as last saved.', { mod: st.mod }), 'ok'); }]]);
+  [[T('Cancel'), 'grey'], [T('Discard'), 'red', async () => {
+    if (st.zhOrig) st.zh = clone(st.zhOrig);
+    st.zhDirty = false;
+    await loadSelection(st.packs, { quiet: true });
+    status(T('"{mod}" as last saved.', { mod: st.mod || T('Original') }), 'ok');
+  }]]);
 }
 /* the mod overview: the original game's data for the whole mod or one section -- not saved
  * at once: "Save" keeps it, "Reset" brings the saved mod back */
@@ -682,7 +718,7 @@ function checkRow(p, onclick) {
    beforeunload does not reach it) -- the window is told when that changes */
 let toldWindow = false;
 function tellWindow() {
-  const dirty = st.dirty.size > 0;
+  const dirty = st.dirty.size > 0 || !!st.zhDirty;
   if (!st.meta?.window || dirty === toldWindow) return;
   toldWindow = dirty;
   api('POST', '/api/window', { dirty }).catch(() => { toldWindow = !dirty; });
@@ -692,8 +728,9 @@ function scheduleStatusBar() { clearTimeout(statusTimer); statusTimer = setTimeo
 function renderStatusBar() {
   const p = player() ? [] : allProblems(), errs = p.filter((x) => x.level === 'err').length;
   const flag = $('#reset');
-  flag.textContent = st.dirty.size ? T('Not saved') : '';
-  $('#save').classList.toggle('dirty', st.dirty.size > 0);
+  const isDirty = st.dirty.size > 0 || !!st.zhDirty;
+  flag.textContent = isDirty ? T('Not saved') : '';
+  $('#save').classList.toggle('dirty', isDirty);
   tellWindow();
   const rp = $('#rail-problems');
   if (rp) {
@@ -1196,7 +1233,7 @@ function fieldsGrid(sec, r, fields, ctx) {
 function textsGrid(sec, r, g, ctx) {
   const items = g.texts.filter((t) => !t.hidden);
   const grid = h('div', { class: 'texts2' });
-  for (const lang of LANGS) {
+  for (const lang of TEXT_LANGS) {
     const col = h('div', { class: 'tcol' + (editLang() === lang ? ' previewed' : ''), 'data-lang': lang },
       h('div', { class: 'tlang' }, LANG_NAME[lang], h('span', { class: 'pv', 'data-tip': T('The preview in the inspector shows this language') }, T('in the preview'))));
     for (const t of items) col.append(...textItem(sec, r, t, lang, ctx));
@@ -1215,21 +1252,22 @@ function textItem(sec, r, t, lang, ctx) {
   const upd = () => {
     const v = el.value;
     info.innerHTML = '';
-    const bad = missingChars(v);
-    const c = t.check && v ? t.check(v, lang) : null;
+    const bad = lang === 'zh' ? [] : missingChars(v);
+    const c = (t.check && v && lang !== 'zh') ? t.check(v, lang) : null;
     if (c) info.append(h('span', { class: c.level }, c.level === 'warn' ? icon('problem', 14) : null, c.msg));
     if (bad.length) info.append(h('span', { class: 'warn' }, icon('problem', 14), T('Not in the game\'s font (shows as "."): {chars}', { chars: bad.join(' ') })));
     el.classList.toggle('warned', !!(bad.length || (c && c.level === 'warn')));
     was.innerHTML = '';
-    if (o && txt(o, t.i, lang) !== v) {
-      const ov = txt(o, t.i, lang);
+    const ov = lang === 'zh' ? zhOrigTxt(sec.table, r.id, t.i) : (o ? txt(o, t.i, lang) : '');
+    const hasOrig = lang === 'zh' ? !!st.zhOrig : !!o;
+    if (hasOrig && ov !== v) {
       was.append(h('span', { class: 'was', 'data-tip': ov || T('(empty)') }, ov ? T('was: "{text}"', { text: ov.length > 40 ? ov.slice(0, 38) + '..' : ov }) : T('was: empty')),
-        h('button', { class: 'reset', 'data-tip': T('Back to the original text'), onclick: () => { setTxt(r, t.i, ov, lang); touched({ rerender: true }); } }, icon('reset', 14)));
+        h('button', { class: 'reset', 'data-tip': T('Back to the original text'), onclick: () => { setTxt(r, t.i, ov, lang); touched({ rerender: true, zhOnly: lang === 'zh' }); } }, icon('reset', 14)));
     }
   };
   el.addEventListener('focus', () => { if (editLang() !== lang) { st.plang = lang; $$('.tcol').forEach((c) => c.classList.toggle('previewed', c.dataset.lang === lang)); runLive(); } });
-  el.addEventListener('input', () => { setTxt(r, t.i, el.value, lang); st.undoKey = `${sec.key}:${r.id}:text:${t.i}:${lang}`; touched(); });
-  if (t.req) ctx.req[`${t.req}-${lang}`] = el;
+  el.addEventListener('input', () => { setTxt(r, t.i, el.value, lang); st.undoKey = `${sec.key}:${r.id}:text:${t.i}:${lang}`; touched({ zhOnly: lang === 'zh' }); });
+  if (t.req && lang !== 'zh') ctx.req[`${t.req}-${lang}`] = el;
   upd();
   st.liveWork.push(upd);
   return [lab, el, info, was];
@@ -1568,9 +1606,11 @@ const PANELS = {
     const c = h('canvas', { class: 'headline' });
     const draw = () => {
       const lines = wrap(newsHeadline(r, editLang(), st.newsVariants), 150);
-      c.width = 156; c.height = lines.length * 8 + 4; c.style.width = c.width * 2 + 'px'; c.style.height = c.height * 2 + 'px';
-      const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
-      lines.forEach((l, i) => drawText(g, l, 3, 2 + i * 8, '#f8e010'));
+      const pxScale = lines.some((l) => /[^\x00-\x7F]/.test(l)) ? 4 : 1;
+      c.width = 156 * pxScale; c.height = (lines.length * 8 + 4) * pxScale; c.style.width = 156 * 2 + 'px'; c.style.height = (lines.length * 8 + 4) * 2 + 'px';
+      const g = c.getContext('2d'); g.imageSmoothingEnabled = false; if (pxScale !== 1) g.scale(pxScale, pxScale);
+      g.fillStyle = '#000'; g.fillRect(0, 0, 156, lines.length * 8 + 4);
+      lines.forEach((l, i) => drawText(g, l, 3, 2 + i * 8, '#f8e010', pxScale));
     };
     draw();
     st.liveInsp.push(draw);
@@ -1583,7 +1623,7 @@ const PANELS = {
     const box = h('div', { class: 'used' });
     if (t) {
       box.append(h('div', {}, T('Story {id} ({category}), starts at #{start}', { id: t.id, category: newsCategory(t.category), start: t.start_node })));
-      t.parts.forEach((p, k) => { if (p) { const tp = recById('news_topics', p % 1000); box.append(h('button', { class: 'link', onclick: () => go('topics', p % 1000) }, T('#{k} = topic {topic}: {phrases}', { k: k + 1, topic: p % 1000, phrases: tp ? (tp.text?.[st.lang] || []).filter(Boolean).slice(0, 2).join(', ') : '?' }))); } });
+      t.parts.forEach((p, k) => { if (p) { const tp = recById('news_topics', p % 1000); box.append(h('button', { class: 'link', onclick: () => go('topics', p % 1000) }, T('#{k} = topic {topic}: {phrases}', { k: k + 1, topic: p % 1000, phrases: tp ? topicPhrases(tp).slice(0, 2).join(', ') : '?' }))); } });
     } else box.append(h('div', {}, SPECIAL.news_nodes[r.id] || T('No story reaches it.')));
     box.append(h('div', { class: 'hint' }, preds.length ? T('Reached from {list}', { list: preds.map((x) => '#' + x).join(', ') }) : T('Nothing leads here')));
     if (hasMode('tree')) box.append(h('button', { class: 'plate small grey', onclick: () => { st.view.news = 'tree'; renderAll(); } }, T('Show in the story tree')));
@@ -1673,12 +1713,13 @@ function episodesTable(r, ctx, done) {
     const tin = (i, l) => {
       const inp = h('input', { type: 'text', value: txt(r, i, l), 'data-text': `${i}-${l}` });
       const ch = () => {
-        const bad = missingChars(inp.value);
-        inp.classList.toggle('warned', bad.length > 0 || (i <= 11 && prod && textW(`${e}.${inp.value}`) > TEXT_W));
+        const bad = l === 'zh' ? [] : missingChars(inp.value);
+        inp.classList.toggle('warned', bad.length > 0 || (l !== 'zh' && i <= 11 && prod && textW(`${e}.${inp.value}`) > TEXT_W));
         const o = origById('series', r.id);
-        inp.classList.toggle('changedin', !!o && txt(o, i, l) !== inp.value);
+        const changedZh = l === 'zh' && !!st.zhOrig && zhOrigTxt('series', r.id, i) !== inp.value;
+        inp.classList.toggle('changedin', l === 'zh' ? changedZh : (!!o && txt(o, i, l) !== inp.value));
       };
-      inp.addEventListener('input', () => { setTxt(r, i, inp.value, l); st.undoKey = `ep:${r.id}:${i}:${l}`; ch(); done(); });
+      inp.addEventListener('input', () => { setTxt(r, i, inp.value, l); st.undoKey = `ep:${r.id}:${i}:${l}`; ch(); if (l === 'zh') touched({ zhOnly: true }); else done(); });
       inp.addEventListener('focus', () => { if (editLang() !== l) { st.plang = l; runLive(); } st.previewEp = st.previewEp || {}; if (st.previewEp[r.id] !== e) { st.previewEp[r.id] = e; runLive(); } });
       ch();
       return h('div', { class: 'ttrow' + (i > 11 ? ' text' : '') }, h('span', { class: 'tl', 'data-short': i > 11 ? T('txt') : null }, i > 11 ? T('text {lang}', { lang: l.toUpperCase() }) : l.toUpperCase()), inp);
@@ -1686,7 +1727,7 @@ function episodesTable(r, ctx, done) {
     tb.append(h('tr', { class: prod ? '' : 'notprod' }, h('td', { class: 'n' }, e),
       h('td', { class: 'prod' }, h('button', { class: 'tog small' + (prod ? ' on' : ''), 'aria-pressed': prod ? 'true' : 'false', 'data-prod': e,
         onclick: () => { r.episodes_qtf[e * 3 + 2] ^= 1; done({ rerender: true }); } }, prod ? T('produced') : T('not yet'))),
-      h('td', { class: 'tt' }, tin(1 + e, 'en'), tin(1 + e, 'de'), showText ? tin(11 + e, 'en') : null, showText ? tin(11 + e, 'de') : null),
+      h('td', { class: 'tt' }, tin(1 + e, 'en'), tin(1 + e, 'zh'), tin(1 + e, 'de'), showText ? tin(11 + e, 'en') : null, showText ? tin(11 + e, 'zh') : null, showText ? tin(11 + e, 'de') : null),
       h('td', { class: 'qt' }, num(0), num(1))));
   }
   const same4all = () => {
@@ -1695,7 +1736,7 @@ function episodesTable(r, ctx, done) {
       [[T('Cancel'), 'grey'], [T('Set'), 'green', () => { const q = Math.max(0, Math.min(100, +v.value || 0)); for (let e = 1; e <= 10; e++) if (r.episodes_qtf[e * 3 + 2] & 1) { r.episodes_qtf[e * 3] = q; r.episodes_qtf[e * 3 + 1] = q; } done({ rerender: true }); }]]);
   };
   return h('div', { class: 'pad' },
-    h('table', { class: 'grid episodes' }, h('thead', {}, h('tr', {}, ...['#', T('On air|episode'), showText ? T('Title and text: English, Deutsch') : T('Title: English, Deutsch'), T('Q, top.')].map((x) => h('th', {}, x)))), tb),
+    h('table', { class: 'grid episodes' }, h('thead', {}, h('tr', {}, ...['#', T('On air|episode'), showText ? T('Title and text: English, Chinese, Deutsch') : T('Title: English, Chinese, Deutsch'), T('Q, top.')].map((x) => h('th', {}, x)))), tb),
     h('div', { class: 'inline', style: 'margin-top:8px' },
       h('button', { class: 'plate small white', onclick: same4all }, T('Same quality for all ...')),
       h('button', { class: 'plate small white' + (showText ? ' on' : ''), onclick: () => { st.epText = !st.epText; renderEntry(); } }, showText ? T('Hide episode texts') : T('Show episode texts')),
@@ -1706,14 +1747,14 @@ function phrasesTable(r, ctx, done) {
   for (let k = 0; k < 10; k++) {
     const tin = (l) => {
       const inp = h('input', { type: 'text', value: txt(r, k, l), 'data-text': `${k}-${l}` });
-      inp.addEventListener('input', () => { setTxt(r, k, inp.value, l); st.undoKey = `ph:${r.id}:${k}:${l}`; inp.classList.toggle('warned', missingChars(inp.value).length > 0); done(); });
+      inp.addEventListener('input', () => { setTxt(r, k, inp.value, l); st.undoKey = `ph:${r.id}:${k}:${l}`; inp.classList.toggle('warned', l !== 'zh' && missingChars(inp.value).length > 0); if (l === 'zh') touched({ zhOnly: true }); else done(); });
       return inp;
     };
     const val = h('input', { type: 'number', min: 0, max: 255, value: r.phrase_value[k], 'data-pv': k });
     val.addEventListener('input', () => { r.phrase_value[k] = Math.max(0, Math.min(255, Math.trunc(+val.value || 0))); st.undoKey = `pv:${r.id}:${k}`; done(); });
-    tb.append(h('tr', {}, h('td', { class: 'n' }, k + 1), h('td', {}, tin('en')), h('td', {}, tin('de')), h('td', {}, val)));
+    tb.append(h('tr', {}, h('td', { class: 'n' }, k + 1), h('td', {}, tin('en')), h('td', {}, tin('zh')), h('td', {}, tin('de')), h('td', {}, val)));
   }
-  return h('div', { class: 'pad' }, h('table', { class: 'grid' }, h('thead', {}, h('tr', {}, ...['#', T('Phrase, English'), T('Phrase, Deutsch'), T('Value')].map((x) => h('th', {}, x)))), tb),
+  return h('div', { class: 'pad' }, h('table', { class: 'grid' }, h('thead', {}, h('tr', {}, ...['#', T('Phrase, English'), T('Phrase, Chinese'), T('Phrase, Deutsch'), T('Value')].map((x) => h('th', {}, x)))), tb),
     h('div', { class: 'hint', style: 'margin-top:8px' }, T("A story's #n takes one of these phrases; its value adds to the story's value.")));
 }
 
@@ -1727,8 +1768,8 @@ function rolesTable(r, ctx, done) {
     const use = spRoleUse(r, t);
     const name = (l) => {
       const inp = h('input', { type: 'text', value: txt(r, t, l), 'data-text': `${t}-${l}` });
-      inp.addEventListener('input', () => { setTxt(r, t, inp.value, l); inp.classList.toggle('warned', missingChars(inp.value).length > 0); st.undoKey = `sprole:${r.id}:${t}:${l}`; done(); });
-      inp.classList.toggle('warned', missingChars(inp.value).length > 0);
+      inp.addEventListener('input', () => { setTxt(r, t, inp.value, l); inp.classList.toggle('warned', l !== 'zh' && missingChars(inp.value).length > 0); st.undoKey = `sprole:${r.id}:${t}:${l}`; if (l === 'zh') touched({ zhOnly: true }); else done(); });
+      inp.classList.toggle('warned', l !== 'zh' && missingChars(inp.value).length > 0);
       return h('div', { class: 'ttrow' }, h('span', { class: 'tl' }, l.toUpperCase()), inp);
     };
     const cat = h('select', { 'data-role-cat': t, 'data-gametext': true, 'aria-label': T('Actor category of role {n}', { n: t }),
@@ -1749,7 +1790,7 @@ function rolesTable(r, ctx, done) {
       for (const l of LANGS) if (txt(r, t, l)) setTxt(r, t, '', l);
       done({ rerender: true });
     };
-    tb.append(h('tr', { 'data-role': t }, h('td', { class: 'n' }, t), h('td', { class: 'tt' }, name('en'), name('de')), h('td', {}, cat), h('td', {}, req),
+    tb.append(h('tr', { 'data-role': t }, h('td', { class: 'n' }, t), h('td', { class: 'tt' }, name('en'), name('zh'), name('de')), h('td', {}, cat), h('td', {}, req),
       h('td', { class: 'spuse' }, !use.length ? h('span', { class: 'hint' }, T('in no list')) : series ? TP(use.length, 'episode {list}', 'episodes {list}', { list: numRanges(use) }) : T('in the list')),
       h('td', { class: 'n' }, h('button', { class: 'reset', 'data-role-del': t, disabled: use.length ? true : null, onclick: remove, 'aria-label': T('Remove role {n}', { n: t }),
         'data-tip': use.length ? T('In a shopping list: take it out of the lists first') : T('Remove role {n}', { n: t }) }, icon('remove', 14)))));
@@ -1762,7 +1803,7 @@ function rolesTable(r, ctx, done) {
     done({ rerender: true });
   };
   return h('div', { class: 'pad' },
-    n ? h('table', { class: 'grid sproles' }, h('thead', {}, h('tr', {}, ...['#', T('Name: English, Deutsch'), T('Actor category'), attrs.join(' / '), T('Used'), ''].map((x) => h('th', {}, x)))), tb)
+    n ? h('table', { class: 'grid sproles' }, h('thead', {}, h('tr', {}, ...['#', T('Name: English, Chinese, Deutsch'), T('Actor category'), attrs.join(' / '), T('Used'), ''].map((x) => h('th', {}, x)))), tb)
       : h('div', { class: 'hint' }, T('No roles yet.')),
     h('div', { class: 'inline', style: 'margin-top:8px' },
       h('button', { class: 'plate small white', id: 'addrole', disabled: n >= SP_ROLES ? true : null, onclick: add }, icon('plus', 14), T('Add role')),

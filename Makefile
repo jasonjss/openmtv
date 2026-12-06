@@ -123,8 +123,8 @@ build/hr_data.c: $(HR_DATA_SRC) | build/obj
 	python3 tools/hrdata.py $@
 build/obj/hr_data.o: build/hr_data.c src/hr_data.h | build/obj
 	$(CC) $(CFLAGS) $(XFLAGS) -Isrc -c $< -o $@
-build/zh_font.c: tools/zhfont.py $(wildcard runtime/zh_texts.txt) | build/obj
-	python3 tools/zhfont.py $@ $(wildcard runtime/zh_texts.txt)
+build/zh_font.c: tools/zhfont.py $(wildcard runtime/zh_texts.txt runtime/zh_db.txt) | build/obj
+	python3 tools/zhfont.py $@ $(wildcard runtime/zh_texts.txt runtime/zh_db.txt)
 build/obj/zh_font.o: build/zh_font.c | build/obj
 	$(CC) $(CFLAGS) $(XFLAGS) -c $< -o $@
 build/mtv-dec: $(RT_OBJ) $(GEN_OBJ) $(SRC_OBJ) build/obj/clock_entries.o build/obj/exe_image.o build/obj/hr_data.o build/obj/zh_font.o | $(OPL3_LIB)
