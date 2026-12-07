@@ -1,5 +1,7 @@
 # OpenMTV — Mad TV (1991), decompiled and playable again
 
+**Language:** English | [繁體中文](README.zh-TW.md)
+
 OpenMTV plays **Mad TV**, the TV station management game by Rainbow Arts (1991),
 natively on **Windows, macOS and Linux**. The original DOS program was
 decompiled function by function into readable C and checked against the
