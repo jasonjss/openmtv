@@ -344,7 +344,8 @@ def common(launcher_exe):
     items = [('build/COMMIT.txt', (v + '\n').encode(), False),
              ('third_party/go/LICENSE', go_licence(), False)]
     items += [(rel, data, False) for rel, data in go_modules(launcher_exe)]
-    for rel, src in (files_of('runtime/notice_font_OFL.txt') + files_of('tools/editor/fonts/OFL.txt')
+    for rel, src in (files_of('runtime/notice_font_OFL.txt') + files_of('runtime/zh_texts.txt')
+                     + files_of('runtime/zh_db.txt') + files_of('tools/editor/fonts/OFL.txt')
                      + files_of('docs/CHANGES.md') + files_of('third_party/nuked-opl3')
                      + files_of('third_party/onnxruntime/LICENSE') + files_of('third_party/onnxruntime/README.md')):
         items.append((rel, open(src, 'rb').read(), False))

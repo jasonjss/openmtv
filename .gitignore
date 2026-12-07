@@ -8,6 +8,7 @@
 /run/
 /run_intro/
 /.venv/
+/release/
 /tmp/
 *.RSC
 *.rsc
