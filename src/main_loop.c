@@ -7,6 +7,7 @@
  * and to the difftest tables -- keep it when editing.
  */
 #include "game.h"
+#include "hr.h"
 #include "zh.h"
 #include "seat.h"
 #include "mpsave.h"
@@ -2991,6 +2992,8 @@ u16 choose_language(void) {
     u32 t4;
     u32 names;
     u8 fr_[42] = {0};                  /* bytes bp-42 .. bp-1 of the original frame */
+    int has_zh = (fix_spec && !difftest_on && hr_on);
+    int picked_zh = 0;
     FUNC_TICK(96);
     res_read_raw(0x29, (fr_ + 42 - 0x28), 0x29);
     names = host_handle((fr_ + 42 - 0x28), 0x28);   /* the prompt takes the language names by far pointer */
@@ -3015,10 +3018,33 @@ u16 choose_language(void) {
         si = LO16(t4);
         if (LO16(t4) == ((u16)((u16)(i8)FR8(fr_, 42, 0x28)))) break;
         cc = ((u16)((u16)(i8)FR8(fr_, 42, 0x14))) == si;
-        if (cc || !(g_click == 0 || ((i16)g_mouse_y) < 92 || ((i16)g_mouse_y) > 108)) break;
+        if (cc) break;
+        if (has_zh) {
+            if (si == 'z' || si == 'Z' || si == 'c' || si == 'C') {
+                picked_zh = 1;
+                break;
+            }
+            if (g_click != 0 && (i16)g_mouse_x >= 80 && (i16)g_mouse_x <= 240
+                && (i16)g_mouse_y >= 88 && (i16)g_mouse_y <= 112) break;
+        } else {
+            if (!(g_click == 0 || ((i16)g_mouse_y) < 92 || ((i16)g_mouse_y) > 108)) break;
+        }
         game_frame();
     }
-    if (g_click == 0 || ((i16)g_mouse_y) < 92 || ((i16)g_mouse_y) > 108) {
+    if (picked_zh) {
+        g_lang_zh = 1;
+        g_language = 1;
+    } else if (has_zh && g_click != 0 && (i16)g_mouse_x >= 80 && (i16)g_mouse_x <= 240
+               && (i16)g_mouse_y >= 88 && (i16)g_mouse_y <= 112) {
+        if ((i16)g_mouse_y < 96) {
+            g_language = 0;
+        } else if ((i16)g_mouse_y < 104) {
+            g_language = 1;
+        } else {
+            g_lang_zh = 1;
+            g_language = 1;
+        }
+    } else if (g_click == 0 || ((i16)g_mouse_y) < 92 || ((i16)g_mouse_y) > 108) {
         if (((u16)((u16)(i8)FR8(fr_, 42, 0x28))) != si) {
             ax = 1;
         } else {

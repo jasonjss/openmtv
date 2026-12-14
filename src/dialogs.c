@@ -8,6 +8,8 @@
  */
 #include "game.h"
 #include "fixes.h"
+#include "hr.h"
+#include "zh.h"
 
 /* 2B74:0006  supermarket: draw the player's shopping-list numbers (complete/incomplete icon) and the title of the selected list (" */
 void ui_draw_shopping_lists(void) {
@@ -427,6 +429,7 @@ void ui_disk_prompt(u16 a0, u16 a1) {
 void lang_prompt_box(u16 a0, u32 a1) {
     u32 l_4;
     u32 t2;
+    int has_zh = (fix_spec && !difftest_on && hr_on);
     FUNC_TICK(110);
     if (a0 == 0) {
         l_4 = bitmap_alloc(0xA0, 0x28);
@@ -435,8 +438,22 @@ void lang_prompt_box(u16 a0, u32 a1) {
         rtl_vga_get_bitmap_w(W2(l_4), 0xA, 0x50);
         bitmap_put(l_4, g_lang_prompt_bg, 0, 0);
         ui_frame(0, 0, 0x13, 4, LO16(l_4), HI16(l_4), 2);
-        text_draw_center_to(0x50, 4, LO16(a1) + 1, HI16(a1), LO16(l_4), HI16(l_4));
-        text_draw_center_to(0x50, 0xC, LO16(a1) + 0x15, HI16(a1), LO16(l_4), HI16(l_4));
+        if (has_zh) {
+            const char *zh_lbl = "\xE7\xB9\x81\xE9\xAB\x94\xE4\xB8\xAD\xE6\x96\x87";
+            char buf[32];
+            u32 zh_fp;
+            text_draw_center_to(0x50, 0, LO16(a1) + 1, HI16(a1), LO16(l_4), HI16(l_4));
+            text_draw_center_to(0x50, 8, LO16(a1) + 0x15, HI16(a1), LO16(l_4), HI16(l_4));
+            snprintf(buf, sizeof buf, "%s", zh_lbl);
+            zh_fp = host_handle(buf, (u16)(strlen(buf) + 1));
+            g_lang_zh = 1;
+            text_draw_center_to(0x50, 16, LO16(zh_fp), HI16(zh_fp), LO16(l_4), HI16(l_4));
+            g_lang_zh = 0;
+            host_handle_release(zh_fp);
+        } else {
+            text_draw_center_to(0x50, 4, LO16(a1) + 1, HI16(a1), LO16(l_4), HI16(l_4));
+            text_draw_center_to(0x50, 0xC, LO16(a1) + 0x15, HI16(a1), LO16(l_4), HI16(l_4));
+        }
         rtl_vga_put_bitmap_w(W2(l_4), 0xA, 0x50);
         mem_free(LO16(l_4), HI16(l_4));
     } else if (a0 == 1) {

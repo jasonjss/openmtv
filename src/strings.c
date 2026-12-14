@@ -422,11 +422,13 @@ u16 text_fit_chars(u32 a0, u16 a2) {
         if (g_lang_zh && FP8(a0, l_2) >= 0x80) {
             u32 cp = 0;
             int ulen = zh_utf8_next_far(a0, l_2, &cp);
-            int w = zh_has_glyph(cp) ? 6 : 4;
-            if (l_2 > 0 && ((int)(i16)l_4 + w) > (int)(i16)a2 * 8) break;
-            l_4 = (u16)(l_4 + w);
-            l_2 = (u16)(l_2 + ulen);
-            continue;
+            if (ulen > 1) {
+                int w = zh_has_glyph(cp) ? 6 : 4;
+                if (l_2 > 0 && ((int)(i16)l_4 + w) > (int)(i16)a2 * 8) break;
+                l_4 = (u16)(l_4 + w);
+                l_2 = (u16)(l_2 + ulen);
+                continue;
+            }
         }
         if (FP8(a0, l_2) != 0x20) {
             if ((g_glyph_width(FP8(a0, l_2))) != 0) {
@@ -457,9 +459,11 @@ u16 text_width_px(u32 a0) {
         if (g_lang_zh && FP8(a0, l_4) >= 0x80) {
             u32 cp = 0;
             int ulen = zh_utf8_next_far(a0, l_4, &cp);
-            l_2 = (u16)(l_2 + (zh_has_glyph(cp) ? 6 : 4));
-            l_4 = (u16)(l_4 + ulen);
-            continue;
+            if (ulen > 1) {
+                l_2 = (u16)(l_2 + (zh_has_glyph(cp) ? 6 : 4));
+                l_4 = (u16)(l_4 + ulen);
+                continue;
+            }
         }
         if (FP8(a0, l_4) != 0x20) {
             if ((g_glyph_width(FP8(a0, l_4))) != 0) {

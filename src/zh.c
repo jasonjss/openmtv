@@ -20,7 +20,7 @@ int zh_utf8_next(const u8 *s, u32 *cp) {
         *cp = c;
         return 1;
     }
-    if ((c & 0xE0) == 0xC0 && (s[1] & 0xC0) == 0x80) {
+    if (c >= 0xC2 && (c & 0xE0) == 0xC0 && (s[1] & 0xC0) == 0x80) {
         *cp = ((u32)(c & 0x1F) << 6) | (u32)(s[1] & 0x3F);
         return 2;
     }
